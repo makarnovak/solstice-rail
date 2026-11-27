@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOLSTICE — The Rail Atelier · Demo</title>
+<style>
+  :root{
+    --ink:#2b1d12; --ink-soft:rgba(43,29,18,.72); --paper:#f7ead9;
+    --brass:#b98a4e; --brass-hi:#e6c07a; --panel:rgba(250,243,232,.92);
+    --shadow:0 30px 60px rgba(30,16,4,.35);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    color:var(--ink); overflow:hidden; background:#1d1208;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ---------- SCENE ---------- */
+  .scene{position:fixed; inset:0; overflow:hidden}
+  .scene-bg{
+    position:absolute; inset:-4%;
+    background:url("assets/scene-bg.jpg") center/cover no-repeat;
+    transform:scale(1.06);
+    filter:saturate(1.05);
+    will-change:transform;
+  }
+  .scene-grade{
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      radial-gradient(120% 90% at 50% 30%, transparent 40%, rgba(24,12,2,.38) 100%),
+      linear-gradient(180deg, rgba(30,17,5,.28) 0%, transparent 18%, transparent 72%, rgba(24,12,2,.42) 100%);
+    mix-blend-mode:normal;
+  }
+  .scene-grain{
+    position:absolute; inset:0; pointer-events:none; opacity:.5; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .lightshaft{
+    position:absolute; top:-10%; left:6%; width:34%; height:130%; pointer-events:none;
+    background:linear-gradient(100deg, rgba(255,214,150,.20), rgba(255,214,150,.05) 55%, transparent 75%);
+    transform:rotate(6deg); filter:blur(6px);
+  }
+  /* ---------- HEADER ---------- */
+  header{
+    position:absolute; top:0; left:0; right:0; z-index:30;
+    display:flex; align-items:flex-start; justify-content:space-between;
+    padding:26px 38px 0;
+  }
+  .brand{color:var(--paper); text-shadow:0 2px 18px rgba(0,0,0,.45)}
+  .brand h1{font-size:21px; letter-spacing:.34em; font-weight:700}
+  .brand h1 sup{font-size:10px; letter-spacing:0}
+  .brand p{font-size:10px; letter-spacing:.30em; margin-top:5px; color:rgba(247,234,217,.75)}
+  .bagbtn{
+    pointer-events:auto; cursor:pointer; border:1px solid rgba(247,234,217,.5);
+    background:rgba(29,18,8,.32); backdrop-filter:blur(8px); color:var(--paper);
+    border-radius:999px; padding:11px 20px; font-size:11px; letter-spacing:.26em; font-weight:600;
+    display:flex; gap:10px; align-items:center; transition:.25s;
+  }
+  .bagbtn:hover{background:rgba(29,18,8,.55)}
+  .bagbtn b{
+    background:var(--brass-hi); color:#2b1d12; border-radius:999px; min-width:21px; height:21px;
+    display:inline-flex; align-items:center; justify-content:center; font-size:11px; letter-spacing:0; padding:0 5px;
+  }
+  /* ---------- TITLE ---------- */
+  .titleblock{
+    position:absolute; z-index:20; left:38px; top:110px; color:var(--paper);
+    text-shadow:0 2px 22px rgba(0,0,0,.5); pointer-events:none; max-width:520px;
+  }
+  .titleblock .kicker{font-size:10px; letter-spacing:.34em; color:rgba(247,234,217,.8); margin-bottom:12px}
+  .titleblock h2{font-size:clamp(30px,4.2vw,52px); line-height:1.04; font-weight:650; letter-spacing:-.01em}
+  .titleblock h2 em{font-style:normal; color:var(--brass-hi)}
+  .titleblock p{margin-top:12px; font-size:13px; line-height:1.55; color:rgba(247,234,217,.85); max-width:400px}
+  /* ---------- RAIL ---------- */
+  .rail-wrap{
+    position:absolute; left:0; right:0; bottom:0; top:0; z-index:10;
+    display:flex; align-items:flex-end;
+  }
+  .rail{
+    position:relative; width:100%; overflow-x:auto; overflow-y:hidden;
+    scrollbar-width:none; cursor:grab; padding:0 6vw;
+    -webkit-overflow-scrolling:touch;
+  }
+  .rail::-webkit-scrollbar{display:none}
+  .rail.dragging{cursor:grabbing}
+  .track{
+    position:relative; display:flex; gap:2.2vw; align-items:flex-end;
+    width:max-content; padding-top:120px; padding-bottom:9vh;
+  }
+  .rail-line{
+    position:absolute; left:-4vw; right:-4vw; top:calc(120px + 26px); height:3px;
+    background:linear-gradient(90deg, rgba(185,138,78,0), var(--brass) 6%, var(--brass-hi) 50%, var(--brass) 94%, rgba(185,138,78,0));
+    box-shadow:0 2px 6px rgba(20,10,0,.45), 0 -1px 0 rgba(255,230,180,.35);
+    border-radius:2px; z-index:3;
+  }
+  .piece{
+    position:relative; flex:0 0 auto; width:min(300px, 62vw); border:none; background:none;
+    cursor:pointer; text-align:center; padding:0; font-family:inherit;
+    opacity:0; transform:translateX(90px) translateY(14px); filter:blur(10px);
+    transition:opacity .9s ease, transform 1.1s cubic-bezier(.19,1,.22,1), filter .9s ease;
+  }
+  .piece.in{opacity:1; transform:translateX(0) translateY(0); filter:blur(0)}
+  .piece .sway{animation:sway 7s ease-in-out infinite; transform-origin:50% 0; will-change:transform}
+  @keyframes sway{0%,100%{transform:rotate(-.55deg) translateY(0)}50%{transform:rotate(.55deg) translateY(-7px)}}
+  .piece .hook{
+    width:26px; height:26px; margin:0 auto; position:relative; z-index:4;
+  }
+  .piece .hook svg{display:block; margin:0 auto}
+  .piece .media{
+    position:relative; border-radius:6px; overflow:hidden;
+    box-shadow:0 24px 44px rgba(24,12,2,.42);
+    -webkit-mask-image:linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+            mask-image:linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+    transition:transform .6s cubic-bezier(.19,1,.22,1), box-shadow .6s;
+  }
+  .piece:hover .media{transform:translateY(-8px) scale(1.025); box-shadow:0 38px 64px rgba(24,12,2,.5)}
+  .piece .media img, .piece .media video{
+    display:block; width:100%; height:min(400px, 52vh); object-fit:cover; object-position:center 30%;
+  }
+  .piece .floorshadow{
+    width:62%; height:16px; margin:14px auto 0; border-radius:50%;
+    background:radial-gradient(50% 50% at 50% 50%, rgba(20,10,0,.5), transparent 70%);
+    animation:shadowpulse 7s ease-in-out infinite;
+  }
+  @keyframes shadowpulse{0%,100%{transform:scaleX(1); opacity:.85}50%{transform:scaleX(.88); opacity:.6}}
+  .piece .tag{
+    position:absolute; top:12px; right:12px; z-index:5;
+    background:rgba(250,243,232,.94); color:var(--ink); font-size:11px; font-weight:700;
+    padding:4px 8px; border-radius:3px; transform:rotate(5deg);
+    box-shadow:0 4px 10px rgba(20,10,0,.3); letter-spacing:.04em;
+  }
+  .piece .meta{margin-top:14px; color:var(--paper); text-shadow:0 2px 14px rgba(0,0,0,.55)}
+  .piece .meta .idx{font-size:10px; letter-spacing:.3em; color:rgba(247,234,217,.75)}
+  .piece .meta .name{font-size:17px; font-weight:650; margin-top:5px}
+  .piece .meta .sub{font-size:10px; letter-spacing:.24em; color:rgba(247,234,217,.8); margin-top:4px}
+  /* ---------- HINT / PROGRESS ---------- */
+  .hint{
+    position:absolute; z-index:20; right:38px; bottom:26px; color:rgba(247,234,217,.85);
+    font-size:11px; letter-spacing:.18em; text-align:right; text-shadow:0 2px 12px rgba(0,0,0,.5);
+  }
+  .progress{
+    position:absolute; z-index:20; left:50%; transform:translateX(-50%); bottom:30px;
+    width:min(300px, 40vw); height:2px; background:rgba(247,234,217,.25); border-radius:2px;
+  }
+  .progress i{display:block; height:100%; width:20%; background:var(--brass-hi); border-radius:2px; transition:width .2s}
+  /* ---------- PRODUCT OVERLAY ---------- */
+  .overlay{
+    position:fixed; inset:0; z-index:50; display:none;
+  }
+  .overlay.open{display:block}
+  .overlay .scrim{
+    position:absolute; inset:0; background:rgba(20,11,3,.45);
+    backdrop-filter:blur(14px) saturate(1.1); opacity:0; transition:opacity .5s;
+  }
+  .overlay.open .scrim{opacity:1}
+  .sheet{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:4vw;
+    padding:5vh 5vw;
+  }
+  .sheet .bigmedia{
+    width:min(480px, 42vw); border-radius:10px; overflow:hidden; box-shadow:var(--shadow);
+    opacity:0; transform:scale(.92) translateY(16px); transition:.65s cubic-bezier(.19,1,.22,1);
+  }
+  .overlay.open .bigmedia{opacity:1; transform:scale(1) translateY(0)}
+  .sheet .bigmedia img, .sheet .bigmedia video{width:100%; height:min(600px, 74vh); object-fit:cover; display:block}
+  .panel{
+    width:min(430px, 44vw); background:var(--panel); border-radius:14px; padding:30px 32px;
+    box-shadow:var(--shadow); opacity:0; transform:translateY(18px); transition:.65s .08s cubic-bezier(.19,1,.22,1);
+    max-height:86vh; overflow-y:auto;
+  }
+  .overlay.open .panel{opacity:1; transform:translateY(0)}
+  .panel .idxrow{display:flex; justify-content:space-between; font-size:10px; letter-spacing:.3em; color:var(--ink-soft)}
+  .panel .idxrow button{border:none; background:none; cursor:pointer; font-size:15px; color:var(--ink); line-height:1}
+  .panel .catline{font-size:10px; letter-spacing:.3em; color:var(--brass); margin-top:16px; font-weight:700}
+  .panel h3{font-size:31px; margin-top:7px; letter-spacing:-.01em}
+  .panel .price{font-size:18px; margin-top:6px}
+  .panel .desc{font-size:13.5px; line-height:1.6; color:var(--ink-soft); margin-top:14px}
+  .panel .sizelab{font-size:10px; letter-spacing:.28em; margin-top:20px; color:var(--ink-soft)}
+  .sizes{display:flex; gap:9px; margin-top:10px; flex-wrap:wrap}
+  .sizes button{
+    width:44px; height:44px; border-radius:50%; border:1px solid rgba(43,29,18,.35);
+    background:transparent; cursor:pointer; font-size:13px; font-family:inherit; transition:.2s;
+  }
+  .sizes button:hover{border-color:var(--ink)}
+  .sizes button.sel{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+  .sizes button.out{opacity:.28; text-decoration:line-through; cursor:not-allowed}
+  .addbtn{
+    width:100%; margin-top:22px; padding:16px; border:none; border-radius:999px; cursor:pointer;
+    background:var(--ink); color:var(--paper); font-size:12px; letter-spacing:.26em; font-weight:700;
+    transition:.25s; font-family:inherit;
+  }
+  .addbtn:hover{background:#453019}
+  .addbtn:disabled{opacity:.45; cursor:not-allowed}
+  .shipnote{font-size:11.5px; color:var(--ink-soft); margin-top:12px; line-height:1.5}
+  .specs{margin-top:20px; border-top:1px solid rgba(43,29,18,.14)}
+  .specs div{display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid rgba(43,29,18,.14); font-size:12.5px}
+  .specs div span:first-child{letter-spacing:.18em; font-size:10.5px; color:var(--ink-soft); padding-top:2px}
+  /* ---------- DRAWER / CHECKOUT ---------- */
+  .drawer{
+    position:fixed; top:0; right:0; bottom:0; width:min(400px, 92vw); z-index:60;
+    background:var(--panel); box-shadow:var(--shadow); transform:translateX(105%); transition:transform .55s cubic-bezier(.19,1,.22,1);
+    display:flex; flex-direction:column; padding:26px;
+  }
+  .drawer.open{transform:translateX(0)}
+  .drawer h4{font-size:12px; letter-spacing:.3em; display:flex; justify-content:space-between; align-items:center}
+  .drawer h4 button{border:none; background:none; font-size:16px; cursor:pointer}
+  .items{flex:1; overflow-y:auto; margin-top:18px}
+  .item{display:flex; gap:12px; padding:12px 0; border-bottom:1px solid rgba(43,29,18,.12)}
+  .item img{width:58px; height:72px; object-fit:cover; border-radius:5px}
+  .item .in{flex:1}
+  .item .in .nm{font-size:14px; font-weight:650}
+  .item .in .vr{font-size:11px; color:var(--ink-soft); margin-top:2px}
+  .item .qty{display:flex; gap:8px; align-items:center; margin-top:8px}
+  .item .qty button{width:24px; height:24px; border-radius:50%; border:1px solid rgba(43,29,18,.3); background:none; cursor:pointer}
+  .item .rm{font-size:10px; letter-spacing:.14em; color:#a33; background:none; border:none; cursor:pointer; margin-top:6px; padding:0}
+  .item .pr{font-size:13.5px; font-weight:650}
+  .totals{border-top:1px solid rgba(43,29,18,.16); padding-top:14px; font-size:13px}
+  .totals div{display:flex; justify-content:space-between; padding:3px 0}
+  .totals .grand{font-size:16px; font-weight:750; padding-top:8px}
+  .freebar{height:5px; background:rgba(43,29,18,.12); border-radius:3px; margin:8px 0 4px}
+  .freebar i{display:block; height:100%; background:var(--brass); border-radius:3px; width:0%}
+  .freenote{font-size:11px; color:var(--ink-soft)}
+  .checkoutbtn{
+    width:100%; margin-top:16px; padding:15px; border:none; border-radius:999px; cursor:pointer;
+    background:var(--ink); color:var(--paper); font-size:12px; letter-spacing:.24em; font-weight:700; font-family:inherit;
+  }
+  .empty{color:var(--ink-soft); font-size:13.5px; line-height:1.6; margin-top:22px}
+  /* checkout modal */
+  .modal{position:fixed; inset:0; z-index:70; display:none; align-items:center; justify-content:center; background:rgba(20,11,3,.5); backdrop-filter:blur(10px)}
+  .modal.open{display:flex}
+  .modal .card{
+    width:min(480px, 94vw); max-height:92vh; overflow-y:auto; background:var(--panel);
+    border-radius:16px; padding:30px 32px; box-shadow:var(--shadow);
+  }
+  .modal h4{font-size:10px; letter-spacing:.3em; color:var(--ink-soft)}
+  .modal h5{font-size:23px; margin-top:6px}
+  .modal .sim{font-size:12px; color:var(--ink-soft); margin-top:8px; line-height:1.55}
+  .frow{display:flex; gap:12px}
+  .field{flex:1; margin-top:14px}
+  .field label{display:block; font-size:9.5px; letter-spacing:.24em; color:var(--ink-soft); margin-bottom:6px}
+  .field input{
+    width:100%; padding:12px 13px; border:1px solid rgba(43,29,18,.28); border-radius:9px;
+    font-size:14px; font-family:inherit; background:rgba(255,255,255,.65); color:var(--ink);
+  }
+  .field input.err{border-color:#c0392b}
+  .field .msg{font-size:11px; color:#c0392b; margin-top:4px; display:none}
+  .field.invalid .msg{display:block}
+  .summary{background:rgba(43,29,18,.06); border-radius:10px; padding:14px 16px; margin-top:18px; font-size:13px}
+  .summary div{display:flex; justify-content:space-between; padding:2px 0}
+  .summary .grand{font-weight:750; font-size:15px; border-top:1px solid rgba(43,29,18,.15); margin-top:7px; padding-top:9px}
+  .ghostbtn{
+    width:100%; margin-top:10px; padding:13px; border:1px solid rgba(43,29,18,.3); border-radius:999px;
+    background:none; cursor:pointer; font-size:11px; letter-spacing:.22em; font-family:inherit;
+  }
+  .confirm{text-align:left}
+  .confirm .tick{
+    width:58px; height:58px; border-radius:50%; background:var(--ink); color:var(--paper);
+    display:flex; align-items:center; justify-content:center; font-size:25px; margin-bottom:16px;
+  }
+  .confirm .ordno{
+    display:inline-block; background:rgba(43,29,18,.07); border-radius:7px; padding:8px 14px;
+    font-family:ui-monospace,Menlo,monospace; letter-spacing:.14em; font-size:15px; margin-top:12px;
+  }
+  .toast{
+    position:fixed; left:50%; bottom:88px; transform:translateX(-50%) translateY(20px); z-index:80;
+    background:var(--ink); color:var(--paper); padding:12px 22px; border-radius:999px; font-size:12.5px;
+    letter-spacing:.06em; opacity:0; pointer-events:none; transition:.4s; box-shadow:var(--shadow);
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .flight{
+    position:fixed; z-index:90; border-radius:8px; overflow:hidden; pointer-events:none;
+    box-shadow:var(--shadow); transition:all .8s cubic-bezier(.19,1,.22,1);
+  }
+  .flight img, .flight video{width:100%; height:100%; object-fit:cover; display:block}
+  @media (max-width:820px){
+    .titleblock{top:96px; left:20px; right:20px}
+    header{padding:18px 20px 0}
+    .sheet{flex-direction:column; gap:18px; overflow-y:auto; justify-content:flex-start; padding-top:9vh}
+    .sheet .bigmedia{width:min(420px, 88vw)}
+    .panel{width:min(430px, 92vw)}
+    .hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="scene" id="scene">
+  <div class="scene-bg" id="sceneBg"></div>
+  <div class="lightshaft"></div>
+  <div class="scene-grade"></div>
+  <div class="scene-grain"></div>
+
+  <header>
+    <div class="brand">
+      <h1>SOLSTICE<sup>®</sup></h1>
+      <p>THE RAIL ATELIER — DEMO</p>
+    </div>
+    <button class="bagbtn" id="bagBtn">BAG <b id="bagCount">0</b></button>
+  </header>
+
+  <div class="titleblock">
+    <div class="kicker">COLLECTION 01 — APPAREL · ONE SCENE</div>
+    <h2>Garments that <em>float</em>,<br>in one warm room.</h2>
+    <p>Every piece lives in the same sunlit boutique — drag the rail and they glide through the light. Click a piece to look closer.</p>
+  </div>
+
+  <div class="rail-wrap">
+    <div class="rail" id="rail">
+      <div class="track" id="track"></div>
+    </div>
+  </div>
+
+  <div class="progress"><i id="progressFill"></i></div>
+  <div class="hint">DRAG THE RAIL · IT GLIDES<br>CLICK A PIECE TO LOOK CLOSER</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet">
+    <div class="bigmedia" id="bigMedia"></div>
+    <div class="panel" id="panel"></div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer">
+  <h4>YOUR BAG <button id="drawerClose" aria-label="Close">✕</button></h4>
+  <div class="items" id="drawerItems"></div>
+  <div class="totals" id="drawerTotals"></div>
+</aside>
+
+<div class="modal" id="checkoutModal">
+  <div class="card" id="checkoutCard"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PRODUCTS = [
+  {id:"hoodie", name:"Cloud Hoodie", sub:"HEAVYWEIGHT · STONE BEIGE", price:186, img:"assets/product-hoodie.jpg", video:null,
+   desc:"A heavyweight hoodie in stone beige, hanging in the late light. Brushed inside, structured outside — the piece the room was built around.",
+   specs:[["FABRIC","480 GSM brushed fleece"],["FIT","Relaxed, dropped shoulder"],["CARE","Machine wash cold"],["ORIGIN","Cut & sewn in Portugal"]],
+   sizes:["XS","S","M","L","XL"], out:["XS"]},
+  {id:"overcoat", name:"Camel Overcoat", sub:"LONG WOOL · CAMEL", price:420, img:"assets/product-overcoat.jpg", video:null,
+   desc:"A long camel overcoat with wide lapels, floating at the centre of the rail. One clean line from shoulder to hem.",
+   specs:[["FABRIC","Double-faced Italian wool"],["FIT","Long, straight"],["CARE","Dry clean only"],["ORIGIN","Woven in Biella"]],
+   sizes:["XS","S","M","L","XL"], out:["XL"]},
+  {id:"knit", name:"Cable Knit", sub:"CHUNKY · CREAM", price:240, img:"assets/product-knit.jpg", video:"assets/product-knit.mp4",
+   desc:"A chunky cream cable knit with a hand-loomed feel. Warmth you can see before you touch it.",
+   specs:[["FABRIC","Merino–alpaca blend"],["FIT","Classic, ribbed hem"],["CARE","Hand wash, dry flat"],["ORIGIN","Knitted in Scotland"]],
+   sizes:["XS","S","M","L","XL"], out:[]},
+  {id:"shirt", name:"Linen Overshirt", sub:"WASHED · SAGE", price:168, img:"assets/product-shirt.jpg", video:null,
+   desc:"A washed sage linen overshirt with two chest pockets. Cut like a shirt, worn like a jacket.",
+   specs:[["FABRIC","Garment-washed linen"],["FIT","Boxy overshirt"],["CARE","Machine wash cold"],["ORIGIN","Cut & sewn in Porto"]],
+   sizes:["XS","S","M","L","XL"], out:["S"]},
+  {id:"trouser", name:"Pleated Trouser", sub:"WIDE-LEG · CHARCOAL", price:198, img:"assets/product-trouser.jpg", video:null,
+   desc:"Charcoal wide-leg trousers with a single pleat. They move half a second after you do.",
+   specs:[["FABRIC","High-twist wool twill"],["FIT","Wide leg, cropped"],["CARE","Dry clean"],["ORIGIN","Cut & sewn in Japan"]],
+   sizes:["XS","S","M","L","XL"], out:[]},
+  {id:"jacket", name:"Suede Trucker", sub:"SUEDE · CHOCOLATE", price:360, img:"assets/product-jacket.jpg", video:null,
+   desc:"A dark chocolate suede trucker jacket. Matte in shade, warm gold at the edges when the light hits.",
+   specs:[["FABRIC","Goat suede, unlined"],["FIT","Classic trucker"],["CARE","Specialist clean"],["ORIGIN","Made in Florence"]],
+   sizes:["XS","S","M","L","XL"], out:["XS","XL"]},
+];
+const FREE_OVER = 250, SHIP = 12;
+const money = n => "$" + n.toFixed(2);
+let cart = []; // {pid, size, qty}
+let current = null, currentSize = null;
+
+const track = document.getElementById("track");
+const rail = document.getElementById("rail");
+
+const hookSVG = `<svg width="26" height="26" viewBox="0 0 26 26" fill="none"><path d="M13 2a4 4 0 1 1-4 4" stroke="#e6c07a" stroke-width="1.6" stroke-linecap="round"/><path d="M13 10 L24 22 M13 10 L2 22" stroke="#e6c07a" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+
+PRODUCTS.forEach((p, i) => {
+  const b = document.createElement("button");
+  b.className = "piece";
+  b.dataset.idx = i;
+  const media = p.video
+    ? `<video src="${p.video}" autoplay muted loop playsinline poster="${p.img}"></video>`
+    : `<img src="${p.img}" alt="${p.name} — ${p.sub}">`;
+  b.innerHTML = `
+    <div class="sway" style="animation-delay:${(i * 0.9).toFixed(1)}s">
+      <div class="tag">$${p.price}</div>
+      <div class="media">${media}</div>
+      <div class="floorshadow" style="animation-delay:${(i * 0.9).toFixed(1)}s"></div>
+      <div class="meta">
+        <div class="idx">${String(i + 1).padStart(2, "0")} / ${String(PRODUCTS.length).padStart(2, "0")}</div>
+        <div class="name">${p.name}</div>
+        <div class="sub">${p.sub}</div>
+      </div>
+    </div>`;
+  b.addEventListener("click", () => { if (!railMoved) openProduct(i, b); });
+  track.appendChild(b);
+});
+
+/* fly-in */
+requestAnimationFrame(() => {
+  document.querySelectorAll(".piece").forEach((el, i) => {
+    setTimeout(() => el.classList.add("in"), 250 + i * 160);
+  });
+});
+
+/* rail glide: wheel smoothing + drag momentum + progress */
+let railMoved = false;
+rail.addEventListener("wheel", e => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    rail.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }
+}, {passive: false});
+let dragging = false, startX = 0, startScroll = 0, lastX = 0, velocity = 0, momentumId = null;
+rail.addEventListener("pointerdown", e => {
+  dragging = true; railMoved = false; startX = lastX = e.clientX; startScroll = rail.scrollLeft; velocity = 0;
+  cancelAnimationFrame(momentumId); rail.classList.add("dragging");
+});
+window.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - startX;
+  if (Math.abs(dx) > 6) railMoved = true;
+  velocity = e.clientX - lastX; lastX = e.clientX;
+  rail.scrollLeft = startScroll - dx;
+});
+window.addEventListener("pointerup", () => {
+  if (!dragging) return;
+  dragging = false; rail.classList.remove("dragging");
+  let v = -velocity * 2.2;
+  const step = () => {
+    if (Math.abs(v) < 0.4) return;
+    rail.scrollLeft += v; v *= 0.94;
+    momentumId = requestAnimationFrame(step);
+  };
+  step();
+  setTimeout(() => railMoved = false, 60);
+});
+const fill = document.getElementById("progressFill");
+rail.addEventListener("scroll", () => {
+  const max = rail.scrollWidth - rail.clientWidth;
+  const pct = max > 0 ? rail.scrollLeft / max : 0;
+  fill.style.width = (18 + pct * 82) + "%";
+});
+
+/* parallax depth */
+const bg = document.getElementById("sceneBg");
+window.addEventListener("mousemove", e => {
+  const nx = e.clientX / window.innerWidth - 0.5, ny = e.clientY / window.innerHeight - 0.5;
+  bg.style.transform = `scale(1.06) translate(${(-nx * 18).toFixed(1)}px, ${(-ny * 10).toFixed(1)}px)`;
+});
+
+/* ---------- product overlay with flight ---------- */
+const overlay = document.getElementById("overlay");
+const bigMedia = document.getElementById("bigMedia");
+const panel = document.getElementById("panel");
+
+function mediaHTML(p, cls) {
+  return p.video
+    ? `<video src="${p.video}" autoplay muted loop playsinline poster="${p.img}"></video>`
+    : `<img src="${p.img}" alt="${p.name}">`;
+}
+function openProduct(i, fromEl) {
+  current = PRODUCTS[i]; currentSize = null;
+  const idx = i;
+  /* flight clone */
+  const srcMedia = fromEl.querySelector(".media");
+  const r = srcMedia.getBoundingClientRect();
+  const clone = document.createElement("div");
+  clone.className = "flight";
+  clone.style.left = r.left + "px"; clone.style.top = r.top + "px";
+  clone.style.width = r.width + "px"; clone.style.height = r.height + "px";
+  clone.innerHTML = mediaHTML(current);
+  document.body.appendChild(clone);
+  overlay.classList.add("open");
+  bigMedia.innerHTML = mediaHTML(current);
+  renderPanel(idx);
+  requestAnimationFrame(() => {
+    const t = bigMedia.getBoundingClientRect();
+    clone.style.left = t.left + "px"; clone.style.top = t.top + "px";
+    clone.style.width = t.width + "px"; clone.style.height = t.height + "px";
+    setTimeout(() => clone.remove(), 850);
+  });
+}
+function renderPanel(idx) {
+  const p = current;
+  panel.innerHTML = `
+    <div class="idxrow"><span>${String(idx + 1).padStart(2, "0")} / ${String(PRODUCTS.length).padStart(2, "0")}</span><button id="closeOverlay" aria-label="Close">✕</button></div>
+    <div class="catline">APPAREL — ${p.sub}</div>
+    <h3>${p.name}</h3>
+    <div class="price">$${p.price}</div>
+    <p class="desc">${p.desc}</p>
+    <div class="sizelab">SIZE</div>
+    <div class="sizes">${p.sizes.map(s => `<button data-size="${s}" class="${p.out.includes(s) ? "out" : ""}" ${p.out.includes(s) ? "disabled" : ""}>${s}</button>`).join("")}</div>
+    <button class="addbtn" id="addBtn" disabled>SELECT A SIZE</button>
+    <p class="shipnote">Free shipping on orders over $${FREE_OVER} · otherwise $${SHIP} flat. Demo checkout — no card is ever charged.</p>
+    <div class="specs">${p.specs.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join("")}</div>`;
+  panel.querySelectorAll(".sizes button:not(.out)").forEach(btn => {
+    btn.addEventListener("click", () => {
+      panel.querySelectorAll(".sizes button").forEach(x => x.classList.remove("sel"));
+      btn.classList.add("sel");
+      currentSize = btn.dataset.size;
+      const add = document.getElementById("addBtn");
+      add.disabled = false;
+      add.textContent = `ADD TO CART — $${p.price}`;
+    });
+  });
+  document.getElementById("addBtn").addEventListener("click", () => {
+    if (!currentSize) return;
+    const found = cart.find(c => c.pid === p.id && c.size === currentSize);
+    if (found) found.qty++; else cart.push({pid: p.id, size: currentSize, qty: 1});
+    updateBag(); closeProduct();
+    showToast(`Added — ${p.name} · Size ${currentSize}`);
+  });
+  document.getElementById("closeOverlay").addEventListener("click", closeProduct);
+}
+function closeProduct() { overlay.classList.remove("open"); }
+document.getElementById("scrim").addEventListener("click", closeProduct);
+window.addEventListener("keydown", e => { if (e.key === "Escape") { closeProduct(); closeDrawer(); closeModal(); } });
+
+/* ---------- bag / drawer ---------- */
+const drawer = document.getElementById("drawer");
+function cartTotalQty() { return cart.reduce((a, c) => a + c.qty, 0); }
+function cartSubtotal() { return cart.reduce((a, c) => a + PRODUCTS.find(p => p.id === c.pid).price * c.qty, 0); }
+function updateBag() {
+  document.getElementById("bagCount").textContent = cartTotalQty();
+  const items = document.getElementById("drawerItems");
+  const totals = document.getElementById("drawerTotals");
+  if (!cart.length) {
+    items.innerHTML = `<p class="empty">Your bag is empty. The rail is waiting — drag it, click a piece, pick a size.</p>`;
+    totals.innerHTML = "";
+    return;
+  }
+  items.innerHTML = cart.map((c, i) => {
+    const p = PRODUCTS.find(x => x.id === c.pid);
+    return `<div class="item">
+      <img src="${p.img}" alt="${p.name}">
+      <div class="in">
+        <div class="nm">${p.name}</div>
+        <div class="vr">Size ${c.size}</div>
+        <div class="qty"><button data-act="dec" data-i="${i}">−</button><span>${c.qty}</span><button data-act="inc" data-i="${i}">+</button></div>
+        <button class="rm" data-act="rm" data-i="${i}">REMOVE</button>
+      </div>
+      <div class="pr">${money(p.price * c.qty)}</div>
+    </div>`;
+  }).join("");
+  items.querySelectorAll("button[data-act]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const i = +btn.dataset.i, act = btn.dataset.act;
+      if (act === "inc") cart[i].qty++;
+      if (act === "dec") { cart[i].qty--; if (cart[i].qty < 1) cart.splice(i, 1); }
+      if (act === "rm") cart.splice(i, 1);
+      updateBag();
+    });
+  });
+  const sub = cartSubtotal();
+  const ship = sub >= FREE_OVER || sub === 0 ? 0 : SHIP;
+  const pct = Math.min(100, sub / FREE_OVER * 100);
+  totals.innerHTML = `
+    <div class="freebar"><i style="width:${pct}%"></i></div>
+    <div class="freenote">${sub >= FREE_OVER ? "Free shipping unlocked." : `${money(FREE_OVER - sub)} away from free shipping.`}</div>
+    <div style="margin-top:10px"><span>Subtotal</span><span>${money(sub)}</span></div>
+    <div><span>Shipping</span><span>${ship === 0 ? "Free" : money(ship)}</span></div>
+    <div class="grand"><span>Total</span><span>${money(sub + ship)}</span></div>
+    <button class="checkoutbtn" id="goCheckout">CHECKOUT — DEMO</button>`;
+  document.getElementById("goCheckout").addEventListener("click", openCheckout);
+}
+function openDrawer() { updateBag(); drawer.classList.add("open"); }
+function closeDrawer() { drawer.classList.remove("open"); }
+document.getElementById("bagBtn").addEventListener("click", openDrawer);
+document.getElementById("drawerClose").addEventListener("click", closeDrawer);
+
+/* ---------- checkout ---------- */
+const modal = document.getElementById("checkoutModal");
+const card = document.getElementById("checkoutCard");
+function closeModal() { modal.classList.remove("open"); }
+function openCheckout() {
+  closeDrawer();
+  const sub = cartSubtotal();
+  const ship = sub >= FREE_OVER ? 0 : SHIP;
+  const rows = cart.map(c => {
+    const p = PRODUCTS.find(x => x.id === c.pid);
+    return `<div><span>${p.name} · ${c.size} × ${c.qty}</span><span>${money(p.price * c.qty)}</span></div>`;
+  }).join("");
+  card.innerHTML = `
+    <h4>DEMO CHECKOUT</h4>
+    <h5>Where is it going?</h5>
+    <p class="sim">This is a simulation — details are validated in your browser only and nothing is charged or sent anywhere.</p>
+    <form id="coForm" novalidate>
+      <div class="frow">
+        <div class="field"><label>FULL NAME</label><input name="name" placeholder="Alex Rivera"><div class="msg">Enter your full name.</div></div>
+        <div class="field"><label>EMAIL</label><input name="email" placeholder="alex@example.com"><div class="msg">Enter a valid email.</div></div>
+      </div>
+      <div class="field"><label>STREET ADDRESS</label><input name="address" placeholder="120 Water Street, Apt 4"><div class="msg">Enter the street address.</div></div>
+      <div class="frow">
+        <div class="field"><label>CITY</label><input name="city" placeholder="St. John's"><div class="msg">Enter your city.</div></div>
+        <div class="field"><label>POSTAL / ZIP</label><input name="postal" placeholder="A1C 3P2"><div class="msg">Enter a postal code.</div></div>
+      </div>
+      <div class="field"><label>CARD NUMBER (DEMO — TRY 4242 4242 4242 4242)</label><input name="cardnum" inputmode="numeric" placeholder="4242 4242 4242 4242"><div class="msg">Enter a 16-digit card number.</div></div>
+      <div class="frow">
+        <div class="field"><label>EXPIRY MM / YY</label><input name="expiry" placeholder="12 / 28"><div class="msg">Use MM / YY, in the future.</div></div>
+        <div class="field"><label>CVC</label><input name="cvc" inputmode="numeric" placeholder="123"><div class="msg">3–4 digits.</div></div>
+      </div>
+      <div class="summary">${rows}
+        <div><span>Shipping</span><span>${ship === 0 ? "Free" : money(ship)}</span></div>
+        <div class="grand"><span>Total</span><span>${money(sub + ship)}</span></div>
+      </div>
+      <button type="submit" class="checkoutbtn" id="placeBtn">PLACE DEMO ORDER</button>
+      <button type="button" class="ghostbtn" id="backToBag">BACK TO BAG</button>
+    </form>`;
+  modal.classList.add("open");
+  const form = document.getElementById("coForm");
+  const cn = form.cardnum, ex = form.expiry;
+  cn.addEventListener("input", () => { cn.value = cn.value.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim(); });
+  ex.addEventListener("input", () => {
+    let v = ex.value.replace(/\D/g, "").slice(0, 4);
+    ex.value = v.length > 2 ? v.slice(0, 2) + " / " + v.slice(2) : v;
+  });
+  document.getElementById("backToBag").addEventListener("click", () => { closeModal(); openDrawer(); });
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    let ok = true;
+    const need = (input, valid) => {
+      const f = input.closest(".field");
+      f.classList.toggle("invalid", !valid);
+      input.classList.toggle("err", !valid);
+      if (!valid) ok = false;
+    };
+    need(form.name, form.name.value.trim().length > 1);
+    need(form.email, /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.value.trim()));
+    need(form.address, form.address.value.trim().length > 4);
+    need(form.city, form.city.value.trim().length > 1);
+    need(form.postal, form.postal.value.trim().length > 2);
+    need(cn, cn.value.replace(/\D/g, "").length === 16);
+    let expOk = false;
+    const m = ex.value.replace(/\D/g, "");
+    if (m.length === 4) {
+      const mm = +m.slice(0, 2), yy = 2000 + +m.slice(2);
+      const now = new Date();
+      expOk = mm >= 1 && mm <= 12 && (yy > now.getFullYear() || (yy === now.getFullYear() && mm >= now.getMonth() + 1));
+    }
+    need(ex, expOk);
+    need(form.cvc, /^\d{3,4}$/.test(form.cvc.value.trim()));
+    if (!ok) return;
+    const btn = document.getElementById("placeBtn");
+    btn.textContent = "PROCESSING…"; btn.disabled = true;
+    const total = sub + ship, name = form.name.value.trim(), city = form.city.value.trim();
+    const itemsCount = cartTotalQty();
+    setTimeout(() => showConfirmation(name, city, itemsCount, total), 1400);
+  });
+}
+function showConfirmation(name, city, count, total) {
+  const no = "SOL-" + Math.floor(100000 + Math.random() * 900000);
+  card.innerHTML = `
+    <div class="confirm">
+      <div class="tick">✓</div>
+      <h4>DEMO ORDER CONFIRMED</h4>
+      <h5 style="font-size:23px; margin-top:6px">Thank you — it's on the rail out.</h5>
+      <div class="ordno">${no}</div>
+      <p class="sim" style="margin-top:14px">A demo confirmation for ${name} — ${count} item${count > 1 ? "s" : ""} shipping to ${city}. No payment was taken; this is a portfolio simulation.</p>
+      <div class="summary"><div class="grand" style="border:none; margin:0; padding:0"><span>Paid (demo)</span><span>${money(total)}</span></div></div>
+      <button class="checkoutbtn" id="contBtn">CONTINUE SHOPPING</button>
+    </div>`;
+  cart = []; updateBag();
+  document.getElementById("contBtn").addEventListener("click", closeModal);
+}
+modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+
+/* toast */
+let toastTimer = null;
+function showToast(text) {
+  const t = document.getElementById("toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+updateBag();
+</script>
+</body>
+</html>
